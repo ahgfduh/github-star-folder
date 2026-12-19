@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "GitHub 真·文件夹收藏夹 (StarFolder)",
+  "short_name": "StarFolder",
+  "version": "1.0.3",
+  "author": "ahgfduh & Gemini",
+  "homepage_url": "https://github.com/ahgfduh/github-star-folder",
+  "description": "把 GitHub Stars 变成电脑一样的真·多级文件夹：拖入即转移（外面自动消失）、多选批量拖拽、中文别名备注与私有 Gist 云同步。",
+  "permissions": [
+    "storage",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "https://github.com/*",
+    "https://api.github.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "GitHub 真·文件夹收藏夹 — 快速检索与同步",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://github.com/*"
+      ],
+      "css": [
+        "styles.css"
+      ],
+      "js": [
+        "storage.js",
+        "content.js"
+      ],
+      "run_at": "document_end"
+    }
+  ]
+}
