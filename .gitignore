@@ -1,0 +1,8 @@
+# OS metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Browser extension private keys / packed artifacts
+*.pem
+*.crx
