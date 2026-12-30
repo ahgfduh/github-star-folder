@@ -93,6 +93,7 @@ async function fetchAllStarredRepos({ username, token, forceFull = false, knownC
     throw new Error('未检测到当前登录的 GitHub 用户名');
   }
 
+  let isComplete = false;
   for (let page = 1; page <= maxPages; page++) {
     const endpoint = useAuthUserEndpoint
       ? `https://api.github.com/user/starred?per_page=100&page=${page}`
@@ -100,7 +101,7 @@ async function fetchAllStarredRepos({ username, token, forceFull = false, knownC
 
     const resp = await fetch(endpoint, { headers: buildHeaders(token, true) });
     if (resp.status === 403 || resp.status === 429) {
-      if (all.length > 0) break; // Return partial gracefully if unauthenticated rate limit hit
+      if (all.length > 0) break; // Partial result (isComplete stays false)
       throw new Error('GitHub API 匿名请求达到每小时上限，可在「云同步设置」中填入 Token 解锁 5000 次/小时高速同步');
     }
     if (!resp.ok) {
@@ -108,22 +109,23 @@ async function fetchAllStarredRepos({ username, token, forceFull = false, knownC
     }
 
     const batch = await resp.json();
-    if (!Array.isArray(batch) || batch.length === 0) break;
+    if (!Array.isArray(batch) || batch.length === 0) {
+      isComplete = true;
+      break;
+    }
 
     for (const item of batch) {
       const norm = normalizeApiStarItem(item);
       if (norm) all.push(norm);
     }
 
-    if (batch.length < 100) break;
-
-    // Fast incremental check on page 1 if not forcing full re-scan
-    if (!forceFull && page === 1 && knownCount > 0 && knownCount < 100) {
+    if (batch.length < 100) {
+      isComplete = true;
       break;
     }
   }
 
-  return { repos: all, isComplete: forceFull || all.length < 100 || true };
+  return { repos: all, isComplete };
 }
 
 /**

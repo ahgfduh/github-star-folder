@@ -39,14 +39,42 @@
   }
 
   // Fallback to window.localStorage when running in standalone test playground outside chrome.storage
-  const hasChromeStorage = typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local;
+  function isChromeStorageAvailable() {
+    try {
+      return typeof chrome !== 'undefined' && !!(chrome.runtime && chrome.runtime.id) && !!(chrome.storage && chrome.storage.local);
+    } catch {
+      return false;
+    }
+  }
 
   async function storageGet(key, fallbackFactory) {
-    if (hasChromeStorage) {
+    if (isChromeStorageAvailable()) {
       return new Promise((resolve) => {
-        chrome.storage.local.get([key], (res) => {
-          resolve(res && res[key] ? { ...fallbackFactory(), ...res[key] } : fallbackFactory());
-        });
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            resolve(fallbackFactory());
+          }
+        }, 4000);
+        try {
+          chrome.storage.local.get([key], (res) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            if (chrome.runtime?.lastError) {
+              resolve(fallbackFactory());
+              return;
+            }
+            resolve(res && res[key] ? { ...fallbackFactory(), ...res[key] } : fallbackFactory());
+          });
+        } catch {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve(fallbackFactory());
+          }
+        }
       });
     }
     try {
@@ -58,12 +86,34 @@
   }
 
   async function storageSet(key, val) {
-    if (hasChromeStorage) {
+    if (isChromeStorageAvailable()) {
       return new Promise((resolve) => {
-        chrome.storage.local.set({ [key]: val }, () => resolve());
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            resolve();
+          }
+        }, 4000);
+        try {
+          chrome.storage.local.set({ [key]: val }, () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resolve();
+          });
+        } catch {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve();
+          }
+        }
       });
     }
-    localStorage.setItem(key, JSON.stringify(val));
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch {}
   }
 
   function normKey(fullName) {
@@ -314,41 +364,70 @@
       return this.state.repoMeta[normKey(fullName)] || null;
     }
 
+    /**
+     * Immediately removes unstarred repositories from active repoCache (and resets their folderId)
+     * so unstarred items vanish from folders right away.
+     */
+    removeRepos(fullNames) {
+      let removed = 0;
+      for (const fn of fullNames || []) {
+        if (!fn) continue;
+        const k = normKey(fn);
+        if (this.state.repoCache[k]) {
+          delete this.state.repoCache[k];
+          removed++;
+        }
+        if (this.state.repoMeta[k]) {
+          this.state.repoMeta[k].folderId = null;
+          this.state.repoMeta[k].updatedAt = Date.now();
+        }
+      }
+      return removed;
+    }
+
     // Merge scraped DOM cards or GitHub REST API items into repoCache
     upsertRepos(repoList, replaceCompleteList = false) {
-      if (replaceCompleteList && repoList.length > 0) {
-        const freshKeys = new Set(repoList.map((r) => normKey(r.fullName)));
-        // Keep metadata (notes/folders) intact even if unstarred, but update active starred cache
+      const mergeOne = (existing, r) => ({
+        ...existing,
+        ...r,
+        description: r.description || existing.description || '',
+        language: r.language || existing.language || '',
+        langColor: (r.language ? r.langColor : existing.langColor) || '#8b949e',
+        stargazersCount: (r.stargazersCount && r.stargazersCount > 0)
+          ? r.stargazersCount
+          : (existing.stargazersCount || 0),
+        forksCount: (r.forksCount && r.forksCount > 0)
+          ? r.forksCount
+          : (existing.forksCount || 0),
+        // Preserve original starredAt ordering if already known
+        starredAt: r.starredAt || existing.starredAt || Date.now(),
+        topics: (r.topics && r.topics.length ? r.topics : existing.topics) || [],
+      });
+
+      if (replaceCompleteList) {
+        const freshKeys = new Set();
         const nextCache = {};
-        for (const r of repoList) {
+        for (const r of (repoList || [])) {
+          if (!r || !r.fullName) continue;
           const k = normKey(r.fullName);
-          nextCache[k] = { ...(this.state.repoCache[k] || {}), ...r };
+          freshKeys.add(k);
+          nextCache[k] = mergeOne(this.state.repoCache[k] || {}, r);
+        }
+        // Clear folder assignment for repos that were unstarred so counts/meta stay clean
+        for (const k of Object.keys(this.state.repoCache)) {
+          if (!freshKeys.has(k) && this.state.repoMeta[k]) {
+            this.state.repoMeta[k].folderId = null;
+          }
         }
         this.state.repoCache = nextCache;
         return freshKeys.size;
       }
 
       let count = 0;
-      for (const r of repoList) {
+      for (const r of (repoList || [])) {
         if (!r || !r.fullName) continue;
         const k = normKey(r.fullName);
-        const existing = this.state.repoCache[k] || {};
-        this.state.repoCache[k] = {
-          ...existing,
-          ...r,
-          description: r.description || existing.description || '',
-          language: r.language || existing.language || '',
-          langColor: (r.language ? r.langColor : existing.langColor) || '#8b949e',
-          stargazersCount: (r.stargazersCount && r.stargazersCount > 0)
-            ? r.stargazersCount
-            : (existing.stargazersCount || 0),
-          forksCount: (r.forksCount && r.forksCount > 0)
-            ? r.forksCount
-            : (existing.forksCount || 0),
-          // Preserve original starredAt ordering if already known
-          starredAt: r.starredAt || existing.starredAt || Date.now(),
-          topics: (r.topics && r.topics.length ? r.topics : existing.topics) || [],
-        };
+        this.state.repoCache[k] = mergeOne(this.state.repoCache[k] || {}, r);
         count++;
       }
       return count;

@@ -13,6 +13,7 @@
 
   const UI = {
     isMounting: false,
+    mountingStartedAt: 0,
     isMountingRepoWidget: false,
     currentFolderId: null, // null = 📥 未归档大厅 (Root), '__ALL__' = 全部总览, 'fld_xxx' = specific folder
     expandedFolders: new Set(),
@@ -28,7 +29,70 @@
     hoverExpandTimer: null,
     nativeElements: [],
     appContainer: null,
+    layoutObserver: null,
   };
+
+  function isExtensionContextAlive() {
+    try {
+      return typeof chrome !== 'undefined' && !!(chrome.runtime && chrome.runtime.id);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Resilient MV3 sendMessage wrapper:
+   * - Detects sleeping Service Worker and retries once after 350ms to wake it up.
+   * - Enforces timeout so UI.isSyncingApi can NEVER hang indefinitely.
+   */
+  async function safeSendMessage(payload, timeoutMs = 15000) {
+    if (!isExtensionContextAlive()) {
+      return { ok: false, contextInvalidated: true, error: '扩展刚刚已更新，请按 F5 刷新当前页面' };
+    }
+
+    const attempt = () => new Promise((resolve) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          resolve({ ok: false, timedOut: true, error: '后台服务响应超时' });
+        }
+      }, timeoutMs);
+
+      try {
+        chrome.runtime.sendMessage(payload, (resp) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (chrome.runtime?.lastError) {
+            const msg = chrome.runtime.lastError.message || '后台连接失败';
+            resolve({ ok: false, retryable: /receiving end|port closed/i.test(msg), error: msg });
+            return;
+          }
+          resolve(resp || { ok: false, error: '无响应' });
+        });
+      } catch (err) {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          const msg = err?.message || String(err);
+          resolve({
+            ok: false,
+            contextInvalidated: /context invalidated/i.test(msg),
+            retryable: /receiving end|port closed/i.test(msg),
+            error: msg,
+          });
+        }
+      }
+    });
+
+    const first = await attempt();
+    if (!first.ok && first.retryable && isExtensionContextAlive()) {
+      await new Promise((r) => setTimeout(r, 350));
+      return attempt();
+    }
+    return first;
+  }
 
   function escHtml(str) {
     return String(str ?? '')
@@ -72,9 +136,14 @@
       return { type: 'OTHER_USER_STARS', username: profileUser };
     }
 
-    // Case 2: https://github.com/stars or https://github.com/stars/
-    if (pathParts[0] === 'stars' && pathParts.length === 1) {
-      return { type: 'STARS_PAGE', username: loginUser };
+    // Case 2: https://github.com/stars or https://github.com/stars/ or https://github.com/stars/<loginUser>
+    if (pathParts[0] === 'stars') {
+      if (pathParts.length === 1) {
+        return { type: 'STARS_PAGE', username: loginUser };
+      }
+      if (pathParts.length === 2 && (!loginUser || pathParts[1].toLowerCase() === loginUser.toLowerCase())) {
+        return { type: 'STARS_PAGE', username: pathParts[1] };
+      }
     }
 
     // Case 3: Repository Detail Page https://github.com/<owner>/<repo>
@@ -180,12 +249,14 @@
    * Zero-Token Same-Origin HTML Pagination Crawler!
    * Follows GitHub's `.paginate-container a` ("Next") pages directly using browser session cookies.
    * Completely immune to `api.github.com` 60-req/hr anonymous rate limit AND includes private stars!
+   * Returns `{ repos, isComplete }` where `isComplete` is true ONLY when pagination finished cleanly.
    */
-  async function crawlSameOriginStarPages(startDoc, maxExtraPages = 25) {
+  async function crawlSameOriginStarPages(startDoc, maxExtraPages = 30) {
     const collected = [];
     let currDoc = startDoc;
     let pageIdx = 1;
     const baseTime = Date.now();
+    let isComplete = true;
 
     const findNextUrl = (doc) => {
       const links = doc.querySelectorAll('.paginate-container a[href], [data-test-selector="pagination"] a[href]');
@@ -200,39 +271,93 @@
 
     let nextUrl = findNextUrl(currDoc);
     while (nextUrl && pageIdx <= maxExtraPages) {
-      const resp = await fetch(nextUrl, {
-        credentials: 'same-origin',
-        headers: { Accept: 'text/html' },
-      });
-      if (!resp.ok) break;
-      const html = await resp.text();
-      currDoc = new DOMParser().parseFromString(html, 'text/html');
-      const batch = scrapeDomStarredRepos(currDoc, baseTime - pageIdx * 100000);
-      if (batch.length === 0) break;
-      collected.push(...batch);
-      nextUrl = findNextUrl(currDoc);
-      pageIdx++;
+      try {
+        const resp = await fetch(nextUrl, {
+          credentials: 'same-origin',
+          headers: { Accept: 'text/html' },
+        });
+        if (!resp.ok) {
+          isComplete = false;
+          break;
+        }
+        const html = await resp.text();
+        currDoc = new DOMParser().parseFromString(html, 'text/html');
+        const batch = scrapeDomStarredRepos(currDoc, baseTime - pageIdx * 100000);
+        if (batch.length === 0) break;
+        collected.push(...batch);
+        nextUrl = findNextUrl(currDoc);
+        pageIdx++;
+      } catch {
+        isComplete = false;
+        break;
+      }
     }
-    return collected;
+    if (nextUrl && pageIdx > maxExtraPages) {
+      isComplete = false;
+    }
+    return { repos: collected, isComplete };
+  }
+
+  function hasNativeStarsListLoaded(scope) {
+    const root = scope || document;
+    return !!(
+      root.querySelector('#user-starred-repos')
+      || root.querySelector('.js-starred-repos-search-results')
+      || root.querySelector('.col-12.d-block h3 a')
+      || root.querySelector('.blankslate')
+    );
+  }
+
+  function collectNativeChildren(targetParent) {
+    const nativeChildren = [];
+    Array.from(targetParent.children).forEach((ch) => {
+      if (ch.id === 'gh-starfolder-app') return;
+      // Keep GitHub's profile tab navigation bar (Overview / Repositories / Projects / Stars) visible
+      if (ch.classList.contains('UnderlineNav') || ch.tagName === 'NAV' || ch.querySelector?.('.UnderlineNav-body')) {
+        return;
+      }
+      nativeChildren.push(ch);
+    });
+
+    // Also catch any standalone Lists container if rendered outside targetParent (e.g. /stars route)
+    document.querySelectorAll('#profile-lists-container, #user-lists-container').forEach((el) => {
+      if (!targetParent.contains(el) && !nativeChildren.includes(el)) {
+        nativeChildren.push(el);
+      }
+    });
+    return nativeChildren;
   }
 
   // --------------------------------------------------------------------------
-  // MOUNT EXPLORER ON GITHUB STARS PAGE (STRICT SINGLE-INSTANCE MUTEX!)
+  // MOUNT EXPLORER ON GITHUB STARS PAGE (STRICT SINGLE-INSTANCE + SELF-HEALING!)
   // --------------------------------------------------------------------------
   async function mountStarsExplorer(username) {
-    // Synchronous mutex prevents concurrent double-mount during async storage load!
+    // Watchdog: auto-reset stale mounting lock if an unexpected error ever stalled > 5s
+    if (UI.isMounting && Date.now() - UI.mountingStartedAt > 5000) {
+      UI.isMounting = false;
+    }
+
     const existingEl = document.getElementById('gh-starfolder-app');
     if (UI.isMounting || (existingEl && existingEl.isConnected)) {
-      if (existingEl) UI.appContainer = existingEl;
+      if (existingEl && existingEl.isConnected) {
+        UI.appContainer = existingEl;
+        // Reconcile native children in case GitHub Turbo lazily injected Lists(0) or starred list
+        if (existingEl.parentElement) {
+          UI.nativeElements = collectNativeChildren(existingEl.parentElement);
+          applyViewModeVisibility();
+        }
+      }
       return;
     }
 
     UI.isMounting = true;
+    UI.mountingStartedAt = Date.now();
     try {
       await store.load();
       if (username) store.state.ownerLogin = username;
 
-      // Re-check after await in case DOM changed
+      // Re-check after await in case DOM or URL changed
+      if (detectPageType().type !== 'STARS_PAGE') return;
       const already = document.getElementById('gh-starfolder-app');
       if (already && already.isConnected) {
         UI.appContainer = already;
@@ -258,23 +383,7 @@
       // Remove any orphaned duplicate app containers defensively
       document.querySelectorAll('#gh-starfolder-app').forEach((n) => n.remove());
 
-      const nativeChildren = [];
-      Array.from(targetParent.children).forEach((ch) => {
-        if (ch.id === 'gh-starfolder-app') return;
-        // Keep GitHub's profile tab navigation bar (Overview / Repositories / Projects / Stars) visible
-        if (ch.classList.contains('UnderlineNav') || ch.tagName === 'NAV' || ch.querySelector?.('.UnderlineNav-body')) {
-          return;
-        }
-        nativeChildren.push(ch);
-      });
-
-      // Also catch any standalone Lists container if rendered outside targetParent (e.g. /stars route)
-      document.querySelectorAll('#profile-lists-container, #user-lists-container').forEach((el) => {
-        if (!targetParent.contains(el) && !nativeChildren.includes(el)) {
-          nativeChildren.push(el);
-        }
-      });
-
+      const nativeChildren = collectNativeChildren(targetParent);
       UI.nativeElements = nativeChildren;
 
       const app = document.createElement('div');
@@ -292,7 +401,25 @@
       applyViewModeVisibility();
       renderApp();
 
-      // Trigger full multi-page GitHub Starred API sync in background
+      // Observe targetParent so if GitHub Turbo swaps or injects native nodes, we immediately self-heal!
+      if (UI.layoutObserver) {
+        UI.layoutObserver.disconnect();
+      }
+      UI.layoutObserver = new MutationObserver(() => {
+        if (detectPageType().type !== 'STARS_PAGE') return;
+        const curr = document.getElementById('gh-starfolder-app');
+        if (!curr || !curr.isConnected) {
+          checkAndMount();
+          return;
+        }
+        if (curr.parentElement) {
+          UI.nativeElements = collectNativeChildren(curr.parentElement);
+          applyViewModeVisibility();
+        }
+      });
+      UI.layoutObserver.observe(targetParent, { childList: true });
+
+      // Trigger full multi-page GitHub Starred sync in background (auto-prunes unstarred repos!)
       if (!window.__STARFOLDER_DEMO_MODE__) {
         triggerFullStarSync(username, false);
       }
@@ -313,7 +440,6 @@
 
   async function triggerFullStarSync(username, forceFull = false) {
     if (UI.isSyncingApi) return;
-    if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
 
     const user = username || store.state.ownerLogin || getLoggedInUser();
     if (!user && !store.config.githubToken) return;
@@ -323,32 +449,57 @@
 
     try {
       const knownCount = Object.keys(store.state.repoCache).length;
-      const resp = await chrome.runtime.sendMessage({
+      const resp = await safeSendMessage({
         type: 'SYNC_STARS',
         username: user,
         token: store.config.githubToken,
-        forceFull,
+        forceFull: true, // Always fetch complete list so unstarred repos are accurately pruned!
         knownCount,
       });
 
-      if (resp && resp.ok && Array.isArray(resp.repos) && resp.repos.length > 0) {
-        store.upsertRepos(resp.repos, forceFull);
+      if (resp && resp.contextInvalidated) {
+        if (forceFull) showToast('⚠️ 插件刚已更新，请按 F5 刷新网页即可恢复同步');
+      } else if (resp && resp.ok && Array.isArray(resp.repos)) {
+        const shouldReplace = !!resp.isComplete;
+        const beforeCount = Object.keys(store.state.repoCache).length;
+        store.upsertRepos(resp.repos, shouldReplace);
         store.state.lastStarSyncAt = Date.now();
         await store.saveState(false);
+
+        // Clean any unstarred repos from active selection
+        for (const sel of Array.from(UI.selectedRepos)) {
+          if (!store.state.repoCache[sel.toLowerCase()]) UI.selectedRepos.delete(sel);
+        }
+
         if (forceFull) {
-          showToast(`✅ 已完整同步全部 ${resp.repos.length} 个 GitHub Star 仓库`);
+          const removed = shouldReplace ? Math.max(0, beforeCount - resp.repos.length) : 0;
+          showToast(removed > 0
+            ? `✅ 已同步 ${resp.repos.length} 个收藏，并自动清理了 ${removed} 个已取消星标的项目`
+            : `✅ 已完整同步全部 ${resp.repos.length} 个 GitHub Star 仓库`);
         }
       } else {
-        // Fallback: Same-Origin HTML Multi-Page Crawler (Zero Token needed, never rate-limited by api.github.com!)
+        // Fallback: Same-Origin HTML Multi-Page Crawler (Zero Token needed, immune to api.github.com limit & SW sleep!)
+        const domReady = hasNativeStarsListLoaded(document);
         const currentDomRepos = scrapeDomStarredRepos(document);
-        const extraPageRepos = await crawlSameOriginStarPages(document, 30);
-        const combined = [...currentDomRepos, ...extraPageRepos];
-        if (combined.length > 0) {
-          store.upsertRepos(combined, forceFull);
+        const crawlRes = await crawlSameOriginStarPages(document, 30);
+        const combined = [...currentDomRepos, ...crawlRes.repos];
+
+        if (domReady && (combined.length > 0 || crawlRes.isComplete)) {
+          const shouldReplace = crawlRes.isComplete && domReady;
+          const beforeCount = Object.keys(store.state.repoCache).length;
+          store.upsertRepos(combined, shouldReplace);
           store.state.lastStarSyncAt = Date.now();
           await store.saveState(false);
+
+          for (const sel of Array.from(UI.selectedRepos)) {
+            if (!store.state.repoCache[sel.toLowerCase()]) UI.selectedRepos.delete(sel);
+          }
+
           if (forceFull) {
-            showToast(`✅ 已通过网页直连完整同步 ${combined.length} 个收藏及最新星星数`);
+            const removed = shouldReplace ? Math.max(0, beforeCount - combined.length) : 0;
+            showToast(removed > 0
+              ? `✅ 网页直连同步 ${combined.length} 个收藏，并自动清理了 ${removed} 个已取消星标的项目`
+              : `✅ 已通过网页直连完整同步 ${combined.length} 个收藏及最新星星数`);
           }
         } else if (resp && !resp.ok && forceFull) {
           showToast(`⚠️ ${resp.error}`);
@@ -1602,12 +1753,12 @@
       await readFormCfg();
       statusEl.textContent = '⏳ 正在加密上传至私有 Gist...';
       try {
-        const resp = await chrome.runtime.sendMessage({
+        const resp = await safeSendMessage({
           type: 'GIST_PUSH',
           token: store.config.githubToken,
           gistId: store.config.gistId,
           payload: store.exportSyncPayload(),
-        });
+        }, 20000);
         if (!resp || !resp.ok) throw new Error(resp?.error || '上传失败');
         store.config.gistId = resp.gistId;
         store.config.lastGistSyncAt = resp.syncedAt;
@@ -1624,11 +1775,11 @@
       await readFormCfg();
       statusEl.textContent = '⏳ 正在从私有 Gist 拉取数据...';
       try {
-        const resp = await chrome.runtime.sendMessage({
+        const resp = await safeSendMessage({
           type: 'GIST_PULL',
           token: store.config.githubToken,
           gistId: store.config.gistId,
-        });
+        }, 20000);
         if (!resp || !resp.ok) throw new Error(resp?.error || '拉取失败');
         store.importSyncPayload(resp.payload, 'overwrite');
         store.config.gistId = resp.gistId;
@@ -1720,6 +1871,34 @@
       };
 
       renderWidget();
+
+      // Listen for native GitHub Unstar clicks on this repository page so unstarred repos
+      // disappear from all StarFolder folders immediately!
+      if (!actionList.__sfUnstarBound) {
+        actionList.__sfUnstarBound = true;
+        actionList.addEventListener('click', (e) => {
+          const btn = e.target.closest('button[type="submit"], button[aria-label*="Unstar"], button[data-ga-click*="unstar"]');
+          if (!btn) return;
+          const form = btn.closest('form');
+          const action = form?.getAttribute('action') || '';
+          const aria = (btn.getAttribute('aria-label') || '').toLowerCase();
+          const isUnstar = /\/unstar(?:$|\?)/i.test(action)
+            || aria.includes('unstar')
+            || !!btn.closest('.starring-container.on .starred');
+
+          if (isUnstar) {
+            setTimeout(async () => {
+              await store.load();
+              const removed = store.removeRepos([fullName]);
+              if (removed > 0) {
+                await store.saveState();
+                renderWidget();
+                showToast('🗑 已取消星标，并自动从收藏文件夹中移除');
+              }
+            }, 350);
+          }
+        }, true);
+      }
     } finally {
       UI.isMountingRepoWidget = false;
     }
@@ -1834,6 +2013,10 @@
   let lastCheckedUrl = window.location.href;
 
   function unmountStarsExplorer() {
+    if (UI.layoutObserver) {
+      UI.layoutObserver.disconnect();
+      UI.layoutObserver = null;
+    }
     document.querySelectorAll('#gh-starfolder-app').forEach((n) => n.remove());
     document.querySelectorAll('.gh-sf-hide-native').forEach((el) => el.classList.remove('gh-sf-hide-native'));
     document.body.classList.remove('gh-sf-widescreen');
@@ -1855,17 +2038,50 @@
     }
   }
 
+  // Real-time multi-tab sync: if user unstars or archives a repo in another GitHub tab,
+  // refresh this Stars tab automatically without needing reload!
+  if (isExtensionContextAlive() && chrome.storage?.onChanged) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local') return;
+      if (changes[window.STARFOLDER_CONSTANTS.STORAGE_DATA_KEY] || changes[window.STARFOLDER_CONSTANTS.STORAGE_CFG_KEY]) {
+        if (detectPageType().type === 'STARS_PAGE' && UI.appContainer && UI.appContainer.isConnected && !UI.dragState) {
+          store.load().then(() => renderApp()).catch(() => {});
+        }
+      }
+    });
+  }
+
   document.addEventListener('turbo:load', checkAndMount);
+  document.addEventListener('turbo:render', checkAndMount);
   document.addEventListener('turbo:frame-load', checkAndMount);
   window.addEventListener('popstate', () => setTimeout(checkAndMount, 60));
+
+  // Self-heal & refresh when switching back to an open GitHub Stars tab
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      const ctx = detectPageType();
+      if (ctx.type === 'STARS_PAGE') {
+        checkAndMount();
+        if (!UI.isSyncingApi && Date.now() - (store.state.lastStarSyncAt || 0) > 15000) {
+          triggerFullStarSync(ctx.username, false);
+        }
+      }
+    }
+  });
 
   setInterval(() => {
     if (window.location.href !== lastCheckedUrl) {
       lastCheckedUrl = window.location.href;
       checkAndMount();
-    } else if (detectPageType().type === 'STARS_PAGE' && !document.getElementById('gh-starfolder-app')) {
-      // Re-mount automatically if GitHub lazy turbo-frame swapped out the Stars container!
-      checkAndMount();
+    } else if (detectPageType().type === 'STARS_PAGE') {
+      const appEl = document.getElementById('gh-starfolder-app');
+      if (!appEl || !appEl.isConnected) {
+        // Re-mount automatically if GitHub lazy turbo-frame swapped out the Stars container!
+        checkAndMount();
+      } else if (appEl.parentElement) {
+        UI.nativeElements = collectNativeChildren(appEl.parentElement);
+        applyViewModeVisibility();
+      }
     }
   }, 600);
 
