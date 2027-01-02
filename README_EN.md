@@ -3,14 +3,6 @@
   <h1>StarFolder — True Nested Folders for GitHub Stars</h1>
   <p><b>Turn your cluttered GitHub Stars into real OS-style nested folders: drag & drop to move items in, and watch them disappear from the root inbox!</b></p>
 
-  <p>
-    <img src="https://img.shields.io/badge/Manifest-V3-2ea043?style=flat-square" alt="Manifest V3" />
-    <img src="https://img.shields.io/badge/Browser-Chrome%20%7C%20Edge%20%7C%20Brave-0969da?style=flat-square" alt="Browsers" />
-    <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20%26%20Private%20Gist-8957e5?style=flat-square" alt="Privacy" />
-    <img src="https://img.shields.io/badge/Co--built%20with-Google%20Gemini-4285F4?style=flat-square" alt="Co-built with Gemini" />
-    <img src="https://img.shields.io/badge/License-MIT-d29922?style=flat-square" alt="MIT License" />
-  </p>
-
   <p><a href="./README.md">简体中文</a> · <b>English</b></p>
 </div>
 
@@ -39,10 +31,9 @@ GitHub's built-in **Lists** behave like non-exclusive tags rather than real fold
 
 ---
 
-## 👨‍💻 Authors
+## Authors
 
-- **Created by**: **[ahgfduh](https://github.com/ahgfduh) & Google Gemini**
-- Core product concept, UX refinement, and real-world testing by **[ahgfduh](https://github.com/ahgfduh)**, pair-developed with **Google Gemini**.
+- **Created by**: **[ahgfduh](https://github.com/ahgfduh)**
 
 ---
 

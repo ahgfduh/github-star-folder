@@ -1,7 +1,3 @@
-// ============================================================================
-// storage.js - True Multi-Level Folder Tree & Cut-and-Move Data Engine
-// Shared across Content Script and Extension Toolbar Popup
-// ============================================================================
 
 (function () {
   const STORAGE_DATA_KEY = 'gh_starfolder_state_v1';

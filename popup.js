@@ -1,6 +1,3 @@
-// ============================================================================
-// popup.js - Toolbar Instant Search Across Multi-Level Folders & Chinese Notes
-// ============================================================================
 
 (async function () {
   const store = new window.StarFolderStore();

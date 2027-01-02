@@ -1,7 +1,3 @@
-// ============================================================================
-// background.js - Manifest V3 Service Worker
-// Handles full GitHub Starred API pagination & Private Gist Cloud Sync cleanly
-// ============================================================================
 
 const GIST_FILENAME = 'github-star-folders-sync.json';
 const STORAGE_CFG_KEY = 'gh_starfolder_config_v1';

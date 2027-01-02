@@ -1,8 +1,3 @@
-// ============================================================================
-// content.js - GitHub StarFolder Content Script (v1.0.1 - Hardened Single-Instance)
-// Mounts the True Multi-Level Folder Drag-and-Drop Explorer on GitHub Stars pages
-// and injects Quick-Archive + Chinese Note popover on Repository detail pages.
-// ============================================================================
 
 (function () {
   if (window.__GH_STARFOLDER_LOADED__) return;
@@ -10,6 +5,11 @@
 
   const { FOLDER_ICONS } = window.STARFOLDER_CONSTANTS;
   const store = new window.StarFolderStore();
+
+  const RETRY_DELAY_MS = 350;      // Service Worker 休眠后重发前的等待
+  const HOVER_EXPAND_DELAY_MS = 520; // 拖拽悬停时自动展开子文件夹的延迟
+  const TOAST_DURATION_MS = 4200;  // Toast 显示时长
+  const POLL_INTERVAL_MS = 600;    // URL 变化/挂载状态轮询间隔
 
   const UI = {
     isMounting: false,
@@ -43,7 +43,7 @@
   /**
    * Resilient MV3 sendMessage wrapper:
    * - Detects sleeping Service Worker and retries once after 350ms to wake it up.
-   * - Enforces timeout so UI.isSyncingApi can NEVER hang indefinitely.
+   * - 带超时保护，避免 UI.isSyncingApi 无限等待。
    */
   async function safeSendMessage(payload, timeoutMs = 15000) {
     if (!isExtensionContextAlive()) {
@@ -88,7 +88,7 @@
 
     const first = await attempt();
     if (!first.ok && first.retryable && isExtensionContextAlive()) {
-      await new Promise((r) => setTimeout(r, 350));
+      await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
       return attempt();
     }
     return first;
@@ -116,9 +116,6 @@
     return document.querySelector('meta[name="user-login"]')?.getAttribute('content')?.trim() || '';
   }
 
-  // --------------------------------------------------------------------------
-  // ROUTE DETECTION & GITHUB HOTWIRE TURBO SPA NAVIGATION HOOKS
-  // --------------------------------------------------------------------------
   function detectPageType() {
     if (window.__STARFOLDER_DEMO_MODE__) {
       return { type: 'STARS_PAGE', username: 'demo-user' };
@@ -163,9 +160,7 @@
     return { type: 'OTHER' };
   }
 
-  // --------------------------------------------------------------------------
   // SCRAPE CURRENT DOM CARDS (SUPPORTS 2026 GITHUB OCTICON-STAR SPAN & LEGACY)
-  // --------------------------------------------------------------------------
   function extractMetricCount(card, linkSelector, svgSelector) {
     if (!card) return 0;
     const link = card.querySelector(linkSelector);
@@ -248,7 +243,7 @@
   /**
    * Zero-Token Same-Origin HTML Pagination Crawler!
    * Follows GitHub's `.paginate-container a` ("Next") pages directly using browser session cookies.
-   * Completely immune to `api.github.com` 60-req/hr anonymous rate limit AND includes private stars!
+   * 免 Token：用浏览器会话 Cookie 直接翻页抓取，不受 api.github.com 匿名限流影响，且包含私有 Star。
    * Returns `{ repos, isComplete }` where `isComplete` is true ONLY when pagination finished cleanly.
    */
   async function crawlSameOriginStarPages(startDoc, maxExtraPages = 30) {
@@ -328,11 +323,9 @@
     return nativeChildren;
   }
 
-  // --------------------------------------------------------------------------
   // MOUNT EXPLORER ON GITHUB STARS PAGE (STRICT SINGLE-INSTANCE + SELF-HEALING!)
-  // --------------------------------------------------------------------------
   async function mountStarsExplorer(username) {
-    // Watchdog: auto-reset stale mounting lock if an unexpected error ever stalled > 5s
+    // 挂载锁超过 5 秒未释放则强制复位，防止异常卡死
     if (UI.isMounting && Date.now() - UI.mountingStartedAt > 5000) {
       UI.isMounting = false;
     }
@@ -401,7 +394,7 @@
       applyViewModeVisibility();
       renderApp();
 
-      // Observe targetParent so if GitHub Turbo swaps or injects native nodes, we immediately self-heal!
+      // GitHub Turbo 替换或注入原生节点时自动重新对账
       if (UI.layoutObserver) {
         UI.layoutObserver.disconnect();
       }
@@ -478,7 +471,7 @@
             : `✅ 已完整同步全部 ${resp.repos.length} 个 GitHub Star 仓库`);
         }
       } else {
-        // Fallback: Same-Origin HTML Multi-Page Crawler (Zero Token needed, immune to api.github.com limit & SW sleep!)
+        // 兜底：同源 HTML 翻页抓取（免 Token）
         const domReady = hasNativeStarsListLoaded(document);
         const currentDomRepos = scrapeDomStarredRepos(document);
         const crawlRes = await crawlSameOriginStarPages(document, 30);
@@ -535,9 +528,6 @@
     return ghost;
   }
 
-  // --------------------------------------------------------------------------
-  // FILTERING & SORTING CURRENT VIEW REPOSITORIES
-  // --------------------------------------------------------------------------
   function getVisibleReposAndLanguages() {
     const allRepos = store.getAllReposJoined();
 
@@ -587,16 +577,12 @@
     return { filtered, languages };
   }
 
-  // --------------------------------------------------------------------------
   // PERSISTENT EVENT DELEGATION ON APP CONTAINER (ZERO LOST CLICKS!)
-  // --------------------------------------------------------------------------
   function bindDelegatedAppEvents(app) {
     if (app.__sfDelegatedBound) return;
     app.__sfDelegatedBound = true;
 
-    // CRITICAL FIX: Temporarily disable parent card `draggable` when pressing down
-    // on ANY interactive button, input, checkbox, or link so Chromium NEVER swallows
-    // button clicks as accidental 1px card drags!
+    // 在按钮/输入框上按下指针时临时禁用父卡片 draggable，避免点击被当成拖拽吞掉
     app.addEventListener('pointerdown', (e) => {
       const interactive = e.target.closest('button, a, input, select, textarea, label, [data-edit-note], [data-quick-move], [data-move-root]');
       if (interactive) {
@@ -806,9 +792,6 @@
     renderApp();
   }
 
-  // --------------------------------------------------------------------------
-  // FULL DECLARATIVE RENDER OF STARFOLDER EXPLORER
-  // --------------------------------------------------------------------------
   function renderApp() {
     let app = UI.appContainer;
     if (!app || !app.isConnected) {
@@ -1187,9 +1170,6 @@
     `;
   }
 
-  // --------------------------------------------------------------------------
-  // PER-RENDER INPUTS & DRAG-AND-DROP BINDINGS
-  // --------------------------------------------------------------------------
   function bindPerRenderInputAndDragEvents(app, visibleRepos) {
     const searchInput = app.querySelector('#sf-search-input');
     if (searchInput) {
@@ -1312,7 +1292,7 @@
               UI.hoverExpandTimer = setTimeout(() => {
                 UI.expandedFolders.add(targetFolderId);
                 renderApp();
-              }, 520);
+              }, HOVER_EXPAND_DELAY_MS);
             }
           }
         }
@@ -1391,9 +1371,7 @@
     }
   }
 
-  // --------------------------------------------------------------------------
   // MODALS: CHINESE ALIAS & NOTE, CREATE/EDIT FOLDER, DISSOLVE, MOVE, GIST SYNC
-  // --------------------------------------------------------------------------
   function closeActiveModal() {
     document.querySelectorAll('.sf-modal-mask').forEach((m) => m.remove());
   }
@@ -1414,7 +1392,7 @@
 
   /**
    * Dedicated Crisp Modal for Chinese Alias & Detailed Note
-   * Immune to background API sync re-renders and card drag events!
+   * 不受后台 API 同步重渲染和卡片拖拽事件干扰。
    */
   function openRepoNoteModal(fullName) {
     closeActiveModal();
@@ -1827,9 +1805,6 @@
     });
   }
 
-  // --------------------------------------------------------------------------
-  // REPOSITORY DETAIL PAGE QUICK-ARCHIVE & CHINESE NOTE WIDGET
-  // --------------------------------------------------------------------------
   async function mountRepoDetailWidget(fullName) {
     const existing = document.getElementById('sf-repo-detail-widget');
     if (UI.isMountingRepoWidget || (existing && existing.isConnected)) return;
@@ -1895,7 +1870,7 @@
                 renderWidget();
                 showToast('🗑 已取消星标，并自动从收藏文件夹中移除');
               }
-            }, 350);
+            }, RETRY_DELAY_MS);
           }
         }, true);
       }
@@ -1981,9 +1956,7 @@
     });
   }
 
-  // --------------------------------------------------------------------------
   // TOAST NOTIFICATION WITH OPTIONAL 1-CLICK UNDO
-  // --------------------------------------------------------------------------
   let toastTimer = null;
   function showToast(message, onUndo = null) {
     document.querySelectorAll('.sf-toast').forEach((t) => t.remove());
@@ -2004,12 +1977,9 @@
     }
 
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.remove(), 4200);
+    toastTimer = setTimeout(() => toast.remove(), TOAST_DURATION_MS);
   }
 
-  // --------------------------------------------------------------------------
-  // INITIALIZE & LISTEN FOR GITHUB TURBO SPA PAGE TRANSITIONS
-  // --------------------------------------------------------------------------
   let lastCheckedUrl = window.location.href;
 
   function unmountStarsExplorer() {
@@ -2083,7 +2053,7 @@
         applyViewModeVisibility();
       }
     }
-  }, 600);
+  }, POLL_INTERVAL_MS);
 
   checkAndMount();
 })();
