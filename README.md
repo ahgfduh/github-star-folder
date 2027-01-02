@@ -48,9 +48,7 @@ Chrome / Edge 通用，三步：
 
 ## 界面预览
 
-> 这里放截图：主界面一张，拖拽归档再来一段动图就更好了。跑起来之后截好放进 `screenshots/`，把下面这行换成图片引用即可：
->
-> ![主界面](./screenshots/main.png)
+![主界面](./screenshots/main.png)
 
 ## 数据与隐私
 
