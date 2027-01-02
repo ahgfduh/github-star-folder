@@ -807,7 +807,7 @@
       app.innerHTML = `
         <div class="sf-topbar" style="border-radius:10px;">
           <div class="sf-topbar-left">
-            <span class="sf-brand-pill">📁 GitHub 真·文件夹模式已暂时收起</span>
+            <span class="sf-brand-pill">📁 星架模式已暂时收起</span>
             <span style="font-size:12.5px;color:var(--sf-fg-muted);">当前显示 GitHub 原生平铺列表</span>
           </div>
           <button type="button" class="sf-btn sf-btn-primary" id="sf-btn-back-folder">📁 切回星架</button>
@@ -1884,7 +1884,7 @@
     const pop = document.createElement('div');
     pop.className = 'sf-repo-popover';
     pop.innerHTML = `
-      <div style="font-size:13px;font-weight:700;margin-bottom:8px;">📁 归入真·文件夹并添加中文备注</div>
+      <div style="font-size:13px;font-weight:700;margin-bottom:8px;">📁 归入星架并添加中文备注</div>
       <div style="font-size:11.5px;color:var(--sf-fg-muted);margin-bottom:4px;">选择存放文件夹</div>
       <div style="display:flex;gap:6px;margin-bottom:10px;">
         <select id="sf-pop-folder" class="sf-select" style="flex:1;">
