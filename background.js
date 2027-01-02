@@ -98,7 +98,7 @@ async function fetchAllStarredRepos({ username, token, forceFull = false, knownC
     const resp = await fetch(endpoint, { headers: buildHeaders(token, true) });
     if (resp.status === 403 || resp.status === 429) {
       if (all.length > 0) break; // Partial result (isComplete stays false)
-      throw new Error('GitHub API 匿名请求达到每小时上限，可在「云同步设置」中填入 Token 解锁 5000 次/小时高速同步');
+      throw new Error('GitHub API 匿名请求达到每小时上限，可在「云同步设置」中填入 Token；使用 Token 时每小时可请求 5000 次');
     }
     if (!resp.ok) {
       throw new Error(`同步 GitHub Stars 失败 (HTTP ${resp.status})`);

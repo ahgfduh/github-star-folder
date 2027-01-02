@@ -1082,8 +1082,8 @@
       return `
         <div class="sf-empty-state">
           <div style="font-size:36px;">✨</div>
-          <h3>太清爽了！未归档大厅已全部整理完毕</h3>
-          <p style="font-size:13px;">所有收藏项目都已归入各自的多级文件夹中，外面不再有任何杂乱堆积。</p>
+          <h3>未归档大厅已全部整理完毕</h3>
+          <p style="font-size:13px;">所有收藏项目都已归入各自的多级文件夹中。</p>
         </div>
       `;
     }
@@ -1416,11 +1416,11 @@
           id="sf-note-modal-alias"
           class="sf-search-input"
           style="padding-left:12px;margin-bottom:14px;"
-          placeholder="例如：网页转 Markdown 爬虫神器 / 本地大模型推理框架"
+          placeholder="例如：网页转 Markdown 的爬虫 / 本地大模型推理框架"
           value="${escHtml(meta.alias || '')}"
         />
 
-        <div style="font-size:12.5px;font-weight:600;margin-bottom:6px;">📝 详细用途备注（支持随时按中文关键词全局秒搜）</div>
+        <div style="font-size:12.5px;font-weight:600;margin-bottom:6px;">📝 详细用途备注（支持按中文关键词全局搜索）</div>
         <textarea
           id="sf-note-modal-note"
           rows="3"
@@ -1508,7 +1508,7 @@
           value="${escHtml(editingFolder ? editingFolder.name : '')}"
         />
 
-        <div style="font-size:12.5px;color:var(--sf-fg-muted);margin-bottom:6px;">所属上级位置（支持无限多级嵌套）</div>
+        <div style="font-size:12.5px;color:var(--sf-fg-muted);margin-bottom:6px;">所属上级位置（支持多级嵌套）</div>
         <select id="sf-modal-fparent" class="sf-select" style="width:100%;margin-bottom:18px;padding:7px 10px;">
           ${buildFlatFolderOptionsHTML(mode === 'edit' ? editingFolder.parentId : parentId, editingFolder?.id)}
         </select>
@@ -1652,13 +1652,13 @@
       <div class="sf-modal" style="max-width:520px;">
         <h3>☁️ 私有 Gist 云同步与本地备份</h3>
         <p style="font-size:12.5px;color:var(--sf-fg-muted);line-height:1.55;margin-bottom:12px;">
-          你的所有多级文件夹结构与中文备注默认实时保存在本地浏览器中。配置 GitHub Token 后，可一键加密备份到你的<b>私有 Gist</b>，跨电脑无缝同步，同时解锁 5000 次/小时高速拉取全部私有/公开 Star！
+          你的多级文件夹结构与中文备注默认保存在本地浏览器中。配置 GitHub Token 后，可以把数据备份到你的<b>私有 Gist</b>，在多台电脑间同步；使用 Token 请求时，GitHub API 的额度是每小时 5000 次，并会包含私有仓库的 Star。
         </p>
 
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
           <span style="font-size:12.5px;font-weight:600;">GitHub Personal Access Token (需勾选 gist 权限)</span>
           <a href="https://github.com/settings/tokens/new?scopes=gist,read:user&description=GitHub-StarShelf-Sync" target="_blank" style="font-size:12px;color:var(--sf-accent);">
-            🔑 一键前往 GitHub 生成 Token ↗
+            🔑 前往 GitHub 生成 Token ↗
           </a>
         </div>
         <input
@@ -1729,7 +1729,7 @@
 
     mask.querySelector('#sf-btn-gist-push').addEventListener('click', async () => {
       await readFormCfg();
-      statusEl.textContent = '⏳ 正在加密上传至私有 Gist...';
+      statusEl.textContent = '⏳ 正在上传至私有 Gist...';
       try {
         const resp = await safeSendMessage({
           type: 'GIST_PUSH',

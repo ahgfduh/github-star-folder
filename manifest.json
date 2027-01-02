@@ -5,7 +5,7 @@
   "version": "1.0.4",
   "author": "ahgfduh",
   "homepage_url": "https://github.com/ahgfduh/github-star-folder",
-  "description": "把 GitHub Stars 变成电脑一样的多级文件夹：拖入即转移（外面自动消失）、多选批量拖拽、中文别名备注与私有 Gist 云同步。",
+  "description": "把 GitHub Stars 整理成多级文件夹：拖入即剪切移入、多选批量拖拽、中文别名备注与私有 Gist 云同步。",
   "permissions": [
     "storage",
     "unlimitedStorage"
