@@ -810,7 +810,7 @@
             <span class="sf-brand-pill">📁 GitHub 真·文件夹模式已暂时收起</span>
             <span style="font-size:12.5px;color:var(--sf-fg-muted);">当前显示 GitHub 原生平铺列表</span>
           </div>
-          <button type="button" class="sf-btn sf-btn-primary" id="sf-btn-back-folder">📁 切回真·文件夹收藏夹</button>
+          <button type="button" class="sf-btn sf-btn-primary" id="sf-btn-back-folder">📁 切回星架</button>
         </div>
       `;
       return;
@@ -833,7 +833,7 @@
       <!-- Top Command Bar -->
       <div class="sf-topbar">
         <div class="sf-topbar-left">
-          <span class="sf-brand-pill">📁 真·文件夹收藏夹</span>
+          <span class="sf-brand-pill">📁 星架</span>
           <span style="font-size:12.5px;color:var(--sf-fg-muted);">
             共 <b>${counts.direct.ALL}</b> 个收藏 · 未归档 <b>${counts.direct.ROOT}</b> · 已归入文件夹 <b>${counts.direct.ALL - counts.direct.ROOT}</b>
           </span>
@@ -1657,7 +1657,7 @@
 
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
           <span style="font-size:12.5px;font-weight:600;">GitHub Personal Access Token (需勾选 gist 权限)</span>
-          <a href="https://github.com/settings/tokens/new?scopes=gist,read:user&description=GitHub-StarFolder-Sync" target="_blank" style="font-size:12px;color:var(--sf-accent);">
+          <a href="https://github.com/settings/tokens/new?scopes=gist,read:user&description=GitHub-StarShelf-Sync" target="_blank" style="font-size:12px;color:var(--sf-accent);">
             🔑 一键前往 GitHub 生成 Token ↗
           </a>
         </div>
@@ -1848,7 +1848,7 @@
       renderWidget();
 
       // Listen for native GitHub Unstar clicks on this repository page so unstarred repos
-      // disappear from all StarFolder folders immediately!
+      // disappear from all 星架 folders immediately!
       if (!actionList.__sfUnstarBound) {
         actionList.__sfUnstarBound = true;
         actionList.addEventListener('click', (e) => {

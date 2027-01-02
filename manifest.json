@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "GitHub 真·文件夹收藏夹 (StarFolder)",
-  "short_name": "StarFolder",
+  "name": "星架 StarShelf (GitHub Star 文件夹)",
+  "short_name": "星架",
   "version": "1.0.4",
   "author": "ahgfduh",
   "homepage_url": "https://github.com/ahgfduh/github-star-folder",
@@ -18,7 +18,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "GitHub 真·文件夹收藏夹 — 快速检索与同步",
+    "default_title": "星架 StarShelf — 快速检索与同步",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",

@@ -488,7 +488,7 @@
     // ------------------------------------------------------------------------
     exportSyncPayload() {
       return {
-        app: 'GitHub-StarFolder',
+        app: 'GitHub-StarShelf',
         version: 1,
         exportedAt: Date.now(),
         folders: this.state.folders,

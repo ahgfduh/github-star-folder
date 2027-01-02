@@ -1,7 +1,7 @@
 <div align="center">
-  <img src="icons/icon128.png" width="88" height="88" alt="StarFolder Logo" />
-  <h1>GitHub 真·文件夹收藏夹 (StarFolder)</h1>
-  <p><b>把 GitHub Stars 改造成像电脑一样的「真·多级文件夹」：拖入即剪切转移，外面自动消失清零！</b></p>
+  <img src="icons/icon128.png" width="88" height="88" alt="StarShelf Logo" />
+  <h1>星架 StarShelf</h1>
+  <p><b>把 GitHub Stars 改造成像电脑一样的多级文件夹：拖入即剪切转移，外面自动消失清零！</b></p>
 
   <p><b>简体中文</b> · <a href="./README_EN.md">English</a></p>
 </div>
@@ -12,7 +12,7 @@
 
 我的 GitHub Star 攒到四百多之后，官方的 `Lists` 就彻底不够用了：它本质上是贴标签，加进列表之后，外面的 Stars 主列表里还是全堆着，既不能拖拽整理，也看不出哪些是刚收藏还没归类的，列表还最多只能建 32 个单层的。
 
-StarFolder 做的事情很简单：**让 GitHub 收藏夹用起来像电脑的资源管理器**。
+星架做的事情很简单：**让 GitHub 收藏夹用起来像电脑的资源管理器**。
 
 - 「未归档大厅」根目录只放还没整理的收藏；
 - 把项目往文件夹里一拖，就是剪切移入，外面立刻消失；
@@ -22,7 +22,7 @@ StarFolder 做的事情很简单：**让 GitHub 收藏夹用起来像电脑的�
 
 ## 和官方 Lists 的区别
 
-| | GitHub 官方 Lists | StarFolder |
+| | GitHub 官方 Lists | 星架 |
 | :--- | :--- | :--- |
 | 归档逻辑 | 贴标签，加进列表后外面依然重复堆满 | 剪切移动，拖进文件夹后外部立即消失 |
 | 操作方式 | 逐个点下拉菜单勾选 | 鼠标拖拽归档，Shift / 勾选多选批量拖拽 |

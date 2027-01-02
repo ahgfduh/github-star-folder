@@ -159,7 +159,7 @@ async function pushToGist({ token, gistId, payload }) {
       method: 'PATCH',
       headers: { ...buildHeaders(token, false), 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        description: 'GitHub 真·文件夹收藏夹 (StarFolder) 多级目录与中文备注云同步数据',
+        description: '星架 StarShelf 多级目录与中文备注云同步数据',
         files: { [GIST_FILENAME]: { content: contentStr } },
       }),
     });
@@ -171,7 +171,7 @@ async function pushToGist({ token, gistId, payload }) {
       method: 'POST',
       headers: { ...buildHeaders(token, false), 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        description: 'GitHub 真·文件夹收藏夹 (StarFolder) 多级目录与中文备注云同步数据',
+        description: '星架 StarShelf 多级目录与中文备注云同步数据',
         public: false,
         files: { [GIST_FILENAME]: { content: contentStr } },
       }),
@@ -215,7 +215,7 @@ async function pullFromGist({ token, gistId }) {
   const data = await resp.json();
   const fileObj = data.files?.[GIST_FILENAME];
   if (!fileObj) {
-    throw new Error('该 Gist 中不包含 StarFolder 备份文件');
+    throw new Error('该 Gist 中不包含星架备份文件');
   }
 
   let rawJson = fileObj.content;
